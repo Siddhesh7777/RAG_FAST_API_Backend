@@ -1,3 +1,5 @@
+"""Streamlit client. It holds no AI logic: it only calls the FastAPI backend."""
+
 import os
 from datetime import date
 
@@ -5,6 +7,7 @@ import requests
 import streamlit as st
 
 API = os.getenv("API_URL", "http://127.0.0.1:8000")
+STATUSES = ["open", "in_progress", "resolved"]
 st.set_page_config(page_title="Kestrel Assistant", layout="wide")
 
 
@@ -45,9 +48,7 @@ def login_screen():
         )
         if r.ok:
             st.session_state.token = r.json()["access_token"]
-            st.session_state.me = api(
-                "GET", "/auth/me"
-            ).json()  # role, department, visibility
+            st.session_state.me = api("GET", "/auth/me").json()
             st.session_state.thread_id = None
             st.session_state.messages = []
             st.rerun()
@@ -61,11 +62,67 @@ def open_thread(thread_id):
     st.session_state.messages = r.json() if r.ok else []
 
 
+# ------------------------------------------------------------------- chat
+def send_feedback(index, rating):
+    r = api(
+        "POST",
+        "/feedback",
+        json={
+            "thread_id": st.session_state.thread_id,
+            "message_index": index,
+            "rating": rating,
+        },
+    )
+    st.toast("Thanks for the feedback" if r.ok else nice_error(r))
+
+
+def raise_issue(index, note):
+    r = api(
+        "POST",
+        "/issues",
+        json={
+            "thread_id": st.session_state.thread_id,
+            "message_index": index,
+            "note": note,
+        },
+    )
+    if not r.ok:
+        st.toast(nice_error(r))  # includes the "too many issues" message
+        return
+    body = r.json()
+    number = body["issue"]["id"]
+    if body["existing"] and body["emailed"]:
+        st.toast(f"Already reported as issue #{number}")
+    elif body["emailed"]:
+        st.toast(f"Issue #{number} created and the ops team was notified")
+    else:
+        st.toast(
+            f"Issue #{number} saved, but the email could not be sent. Staff can still see it."
+        )
+
+
+def feedback_row(index):
+    """Thumbs and 'raise an issue' under one answer. `index` is its position in the conversation."""
+    tid = st.session_state.thread_id
+    c1, c2, _ = st.columns([1, 1, 8])
+    if c1.button("👍", key=f"up-{tid}-{index}"):
+        send_feedback(index, "up")
+    if c2.button("👎", key=f"down-{tid}-{index}"):
+        send_feedback(index, "down")
+    # Opening the box and pressing the button is the user's confirmation.
+    with st.expander("Raise an issue with this answer"):
+        note = st.text_area("What was wrong? (optional)", key=f"note-{tid}-{index}")
+        if st.button("Send to the ops team", key=f"issue-{tid}-{index}"):
+            raise_issue(index, note)
+
+
 def chat_page():
     st.title("Ask about company policy")
-    for m in st.session_state.messages:
+    for i, m in enumerate(st.session_state.messages):
         with st.chat_message(m["role"]):
             st.markdown(m["content"])
+            if m["role"] == "assistant" and st.session_state.thread_id:
+                feedback_row(i)
 
     prompt = st.chat_input("Ask an HR, IT or finance question")
     if not prompt:
@@ -76,7 +133,6 @@ def chat_page():
         st.session_state.thread_id = api("POST", "/threads").json()["thread_id"]
     thread_id = st.session_state.thread_id
 
-    st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
 
@@ -99,9 +155,15 @@ def chat_page():
 
     with st.chat_message("assistant"):
         reply = st.write_stream(stream())
-    st.session_state.messages.append({"role": "assistant", "content": reply})
+
+    # Reload the conversation from the server, so every answer's number matches what the
+    # server stored. Feedback and issues are linked to these numbers.
+    if isinstance(reply, str) and not reply.startswith("Error:"):
+        open_thread(thread_id)
+        st.rerun()
 
 
+# -------------------------------------------------------------- documents
 def documents_page(me):
     st.title("Company documents")
     r = api("GET", "/documents")
@@ -135,7 +197,7 @@ def documents_page(me):
         department = c3.text_input("Department", value=me["department"])
         visibility = c4.selectbox("Visibility", ["all", "hr_only"])
         version = c5.text_input("Version", value="1.0")
-        effective = st.date_input("Effective hast", value=date.today())
+        effective = st.date_input("Effective date", value=date.today())
         submitted = st.form_submit_button("Upload")
     if submitted:
         if not pdf:
@@ -160,6 +222,47 @@ def documents_page(me):
             st.error(nice_error(res))
 
 
+# ----------------------------------------------------------------- issues
+def issues_page(me):
+    staff = me["role"] in ("hr", "admin")
+    st.title("Issues" if staff else "My issues")
+
+    if staff:
+        choice = st.selectbox("Show", ["open", "in_progress", "resolved", "all"])
+        params = {} if choice == "all" else {"status": choice}
+        r = api("GET", "/issues", params=params)
+    else:
+        r = api("GET", "/issues/mine")
+    issues = r.json().get("issues", []) if r.ok else []
+
+    if not issues:
+        st.info("No issues here.")
+    for it in issues:
+        title = f"#{it['id']} · {it['status']} · {it['question'][:70]}"
+        with st.expander(title):
+            st.write("**Question:**", it["question"])
+            st.write("**What the bot answered:**", it["answer"])
+            if it["note"]:
+                st.write("**Note from the user:**", it["note"])
+                st.caption(
+                    f"Raised by {it['username']} on {it['created_at'][:16]} · "
+                    + ("ops notified" if it.get("emailed_at") else "not emailed")
+                )
+            if staff:
+                new_status = st.selectbox(
+                    "Status",
+                    STATUSES,
+                    index=STATUSES.index(it["status"]),
+                    key=f"status-{it['id']}",
+                )
+                if st.button("Save status", key=f"save-{it['id']}"):
+                    res = api(
+                        "PATCH", f"/issues/{it['id']}", json={"status": new_status}
+                    )
+                    st.success("Saved") if res.ok else st.error(nice_error(res))
+                    st.rerun()
+
+
 # ---- main flow: login first, then the app ----
 if "token" not in st.session_state:
     login_screen()
@@ -171,7 +274,7 @@ with st.sidebar:
     if st.button("Log out"):
         logout()
         st.rerun()
-    page = st.radio("Page", ["Chat", "Documents"])
+    page = st.radio("Page", ["Chat", "Documents", "Issues"])
     if page == "Chat":
         if st.button("New chat", use_container_width=True):
             st.session_state.thread_id = None
@@ -185,5 +288,7 @@ with st.sidebar:
 
 if page == "Chat":
     chat_page()
-else:
+elif page == "Documents":
     documents_page(me)
+else:
+    issues_page(me)

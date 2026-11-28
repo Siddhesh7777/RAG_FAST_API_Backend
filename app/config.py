@@ -9,7 +9,14 @@ class Settings(BaseSettings):
     retriever_k: int = 6
     jwt_secret: str
     users_db_path: str = "users.db"
-
+    email_mode: str = "outbox"
+    ops_email: str = "ops@kestrel.example"
+    email_from: str = "assistant@kestrel.example"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    max_issues_per_hour: int = 10
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

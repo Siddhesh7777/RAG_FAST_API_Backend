@@ -21,6 +21,7 @@ from app.auth import router as auth_router
 from app.auth import require_admin
 from app.chat_api import router as chat_router
 from app.documents_api import router as documents_router
+from app.issues_api import router as issues_router
 
 load_dotenv()
 
@@ -33,6 +34,7 @@ app = FastAPI(title="PDF Chunking API")
 app.include_router(chat_router)
 app.include_router(auth_router)
 app.include_router(documents_router)
+app.include_router(issues_router)
 
 Max_mb = 20
 
