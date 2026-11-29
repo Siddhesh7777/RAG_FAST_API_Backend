@@ -2,6 +2,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from dotenv import load_dotenv
 from app.config import settings
 from app.hybrid import hybrid_search
+import re
 
 load_dotenv()
 
@@ -34,6 +35,9 @@ def extract_text(content) -> str:
 
 ##
 
+# Matches <document> or </document> with any spacing or capitalisation.
+_TAG = re.compile(r"</?\s*document\s*>", re.IGNORECASE)
+
 
 def build_context(docs):
     parts = []
@@ -41,7 +45,12 @@ def build_context(docs):
         m = d.metadata
         title = m.get("title") or m.get("filename", "document")
         ref = f" ({m['doc_id']} v{m['version']})" if m.get("doc_id") else ""
-        parts.append(f"[{i}] {title}{ref}, page {m.get('page', '?')}\n{d.page_content}")
+        # A poisoned chunk must not be able to close the wrapper early and make
+        # the text after it look like it sits outside the data block.
+        text = _TAG.sub("[tag removed]", d.page_content)
+        parts.append(
+            f"[{i}] {title}{ref}, page {m.get('page', '?')}\n<document>\n{text}\n</document>"
+        )
     return "\n\n".join(parts)
 
 
