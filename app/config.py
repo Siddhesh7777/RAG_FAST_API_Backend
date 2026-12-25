@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     max_issues_per_hour: int = 10
+    chat_limit_per_minute: int = 5
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
