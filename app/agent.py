@@ -5,7 +5,10 @@ from typing import Annotated, List, TypedDict
 from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage, AIMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from langgraph.checkpoint.sqlite import SqliteSaver
+
+# from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.postgres import PostgresSaver
+from app.db import pool
 from langgraph.graph import START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
@@ -91,8 +94,8 @@ def chat_node(state: AgentState, config: RunnableConfig):
     return {"messages": [response]}
 
 
-conn = sqlite3.connect("checkpoints.db", check_same_thread=False)
-checkpointer = SqliteSaver(conn)
+# conn = sqlite3.connect("checkpoints.db", check_same_thread=False)
+checkpointer = PostgresSaver(pool)
 
 builder = StateGraph(AgentState)
 builder.add_node("chat", chat_node)

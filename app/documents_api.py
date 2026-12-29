@@ -28,7 +28,7 @@ def _existing_meta(doc_id):
 def _company_metadatas(allowed):
     if not allowed:  # fail closed
         return []
-    # The visibility filter runs inside the database query.
+    # The visibility filter runs inside the database query. and company filter ctreates query for all ,hr
     data = store.get(where=company_filter(allowed), include=["metadatas"])
     return data["metadatas"]
 

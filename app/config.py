@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     chunk_overlap: int = 200
     retriever_k: int = 6
     jwt_secret: str
+    database_url: str
     users_db_path: str = "users.db"
     email_mode: str = "outbox"
     ops_email: str = "ops@kestrel.example"

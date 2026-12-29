@@ -7,10 +7,12 @@ python-multipart
 pypdf
 langchain-text-splitters
 langchain-huggingface
-langchain-chroma
 langchain-google-genai
 langgraph
-langgraph-checkpoint-sqlite
+langgraph-checkpoint-postgres
+psycopg[binary]
+psycopg-pool
+pgvector
 pydantic-settings
 rank-bm25
 PyJWT

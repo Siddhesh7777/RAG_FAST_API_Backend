@@ -1,16 +1,17 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import settings
+from app.db import pool
 from app.main import app
 from app.security import create_token
 from app.users import create_user, get_user
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
-    # Each test gets its own empty user database, so tests never touch real users.
-    monkeypatch.setattr(settings, "users_db_path", str(tmp_path / "users.db"))
+def client():
+    # Each test starts with an empty user table in the test database.
+    with pool.connection() as conn:
+        conn.execute("TRUNCATE users, threads, feedback, issues")
     create_user("alice", "alice-password-1", "employee", "Engineering")
     create_user("hannah", "hannah-password-1", "hr", "HR")
     create_user("root", "root-password-123", "admin", "IT")

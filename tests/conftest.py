@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import settings
+from app.db import pool
 from app.main import app
 from app.users import create_user
 
@@ -14,9 +14,10 @@ PASSWORDS = {
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
+def client():
     # A fresh, empty user database for every test.
-    monkeypatch.setattr(settings, "users_db_path", str(tmp_path / "users.db"))
+    with pool.connection() as conn:
+        conn.execute("TRUNCATE users, threads, feedback, issues")
     create_user("alice", PASSWORDS["alice"], "employee", "Engineering")
     create_user("bob", PASSWORDS["bob"], "employee", "Sales")
     create_user("hannah", PASSWORDS["hannah"], "hr", "HR")
