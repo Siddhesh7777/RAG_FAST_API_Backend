@@ -41,3 +41,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t rag-agent .
       - run: docker images rag-agent
+      - name: Check the model is inside the image
+        run: |
+          docker run --rm --network none rag-agent python -c "from fastembed import TextEmbedding; m = TextEmbedding('sentence-transformers/all-MiniLM-L6-v2'); print('vector size', len(list(m.embed(['hello']))[0]))"
