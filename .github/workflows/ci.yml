@@ -37,3 +37,4 @@ jobs: # GitHub's word: list of jobs
     steps:
       - uses: actions/checkout@v4
       - run: YOUR_TERMINAL_COMMAND
+      - run: docker images rag-agent
