@@ -51,7 +51,8 @@
 #         ]
 #     }
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
+
+# from langchain_huggingface import HuggingFaceEmbeddings
 from pgvector import Vector
 from psycopg.types.json import Jsonb
 from fastembed import TextEmbedding
