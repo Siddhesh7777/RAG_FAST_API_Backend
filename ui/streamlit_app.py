@@ -44,7 +44,7 @@ def login_screen():
         r = requests.post(
             f"{API}/auth/login",
             data={"username": username, "password": password},
-            timeout=30,
+            timeout=120,
         )
         if r.ok:
             st.session_state.token = r.json()["access_token"]
