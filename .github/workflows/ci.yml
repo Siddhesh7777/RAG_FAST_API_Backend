@@ -34,9 +34,14 @@ jobs:
       - run: pip install -r requirements.txt pytest httpx
       - run: python -m pytest -v
 
-  docker-build:
+    docker-build:
     runs-on: ubuntu-latest
     needs: test
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/siddhesh7777/kestrel
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t rag-agent .
@@ -44,3 +49,13 @@ jobs:
       - name: Check the model is inside the image
         run: |
           docker run --rm --network none rag-agent python -c "from fastembed import TextEmbedding; m = TextEmbedding('sentence-transformers/all-MiniLM-L6-v2'); print('vector size', len(list(m.embed(['hello']))[0]))"
+      - name: Log in to GitHub's registry
+        if: github.event_name == 'push'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Push the image
+        if: github.event_name == 'push'
+        run: |
+          docker tag rag-agent $IMAGE:latest
+          docker tag rag-agent $IMAGE:${{ github.sha }}
+          docker push $IMAGE:latest
+          docker push $IMAGE:${{ github.sha }}
